@@ -1,12 +1,12 @@
-# hakios-arm64e-dada: iOS 26 on the Xiaomi 15
+# hakios-arm64e-dada: iOS 26 on the Poco F7 / Turbo 4 pro
 
 English | [简体中文](README.zh-CN.md)
 
-Boots Apple's open-source XNU kernel (xnu-12377.121.6, the kernel of iOS 26) on the Xiaomi 15 (codename dada,
-Snapdragon 8 Elite, SM8750) and runs the iOS 26 arm64e user space on top of it.
+Boots Apple's open-source XNU kernel (xnu-12377.121.6, the kernel of iOS 26) on the T4P/F7 (codename onyx,
+Snapdragon 8s gen 4) and runs the iOS 26 arm64e user space on top of it.
 
 Built on [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel), with
-arm64e, iOS 26 and dada support added.
+arm64e, iOS 26 and onyx support added.
 
 > Experimental. Requires an unlocked bootloader and can cost you your data or even brick the phone.
 > Only try it if you are comfortable tinkering and can accept the risk.
@@ -16,13 +16,13 @@ arm64e, iOS 26 and dada support added.
 | Part | Status |
 | --- | --- |
 | CPU | arm64e runs natively on the Oryon cores: all 8 cores up (prime cores included), hardware PAC, clocked to 3.52 GHz over SCMI, no instruction translation |
-| Boot | Our own EFI loader, started from Mu-Silicium UEFI; the iOS image lives in an Android DSU partition |
+| Boot | EFI loader, started from Mu-Silicium UEFI; the iOS image lives in system storage |
 | System | iOS 26 reaches the home screen; touch works; flash storage read and written on demand |
-| GPU | Adreno 830 powered up. Metal goes through metal2vulkan (Metal → Vulkan), then Turnip, then our kernel driver, and runs on the Adreno |
-| Liquid Glass | Core shaders translate correctly (compared pixel by pixel against Apple's GPU on a Mac); some issues still need debugging |
-| Audio | Speaker playback path (ADSP, AudioReach, CS35L43 amplifiers) works; system sounds and microphones are in progress |
-| Battery | Fuel gauge reported to iOS |
-| Wi-Fi / Bluetooth | Bluetooth works. Wi-Fi gets as far as WMI, but the firmware dies in most runs. Note: the Wi-Fi driver in the current kernel source is a temporary stand-in |
+| GPU | Adreno 825 not powered up. Metal should soon go through metal2vulkan (Metal → Vulkan), then Turnip, then our kernel driver, and runs on the Adreno |
+| Liquid Glass | Core shaders dont translate correctly issues still need debugging |
+| Audio | Speaker playback path (ADSP, AudioReach, CS35L43 amplifiers) ; system sounds and microphones are in progress |
+| Battery | Fuel gauge not reported to iOS |
+| Wi-Fi / Bluetooth | Bluetooth . Wi-Fi gets as far as WMI, but the firmware dies in most runs. Note: the Wi-Fi driver in the current kernel source is a temporary stand-in (not work)|
 | HDR, camera, modem | Not started |
 
 ## Layout
