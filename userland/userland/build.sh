@@ -146,7 +146,16 @@ SILEO_BIN="chmod cp mkdir mv rm"
 # ours -- Settings, where a tweak's own pane belongs. Add a program's name to have tweaks in it.)
 # iOS 26: only src/inject26.c, in backboardd (the touch screen and the buttons); the iOS 16.5 libraries
 # patch 16.5's addresses
-case "$(basename "$IOS")" in ios26*) IOS26=1 ;; *) IOS26=0 ;; esac
+# Prefer the actual runtime version, rather than the extraction directory's name.
+IOS_MAJOR=${IOS_MAJOR:-$(python3 - "$IOS/rootfs/System/Library/CoreServices/SystemVersion.plist" "$IOS" <<'PYVERSION'
+import pathlib,plistlib,sys
+path=pathlib.Path(sys.argv[1])
+if path.is_file():print(int(plistlib.loads(path.read_bytes())['ProductVersion'].split('.')[0]))
+else:print(26 if pathlib.Path(sys.argv[2]).name.startswith('ios26') else 16)
+PYVERSION
+)}
+case "$IOS_MAJOR" in 26) IOS26=1 ;; 16) IOS26=0 ;; *) echo "build.sh: unsupported IOS_MAJOR=$IOS_MAJOR" >&2; exit 1 ;; esac
+export IOS_MAJOR
 if [ "$IOS26" = 1 ]; then
 	INJECT=${INJECT-"/redwood/lib/libredwood26.dylib backboardd SpringBoard PosterBoard"}
 fi
@@ -662,6 +671,20 @@ PY
 	VOLUME=""
 	[ -n "$FLASHBOOT" ] && [ -f $IOS/rootfs.slt ] && VOLUME="--root-volume $IOS/rootfs.slt"
 	[ -n "$IOS_JOBS" ] && OSLOG=${OSLOG-com.apple.backboardd} ./mkjobs.py ${REST:+--rest} $VOLUME $IOS/rootfs root/LaunchDaemons $IOS_JOBS
+	# Explicit repair mode: register system applications for mobile using a proper
+	# mobile-session client. Its job must also be copied into the system image.
+	if [ "$IOS26" = 1 ] && [ "${ONYX_REGISTER_SYSTEM_APPS:-0}" = 1 ]; then
+		[ "$ARCH" = arm64e ] || { echo "ONYX_REGISTER_SYSTEM_APPS requires ARCH=arm64e" >&2; exit 1; }
+		[ "${PREBUILT:-0}" != 1 ] || { echo "Registration repair requires a native source build" >&2; exit 1; }
+		$DYN -fno-objc-arc -fno-objc-msgsend-selector-stubs -framework Foundation -o obj/onyx-register-apps src/onyx_register_apps.m src/onyx_dock_layout.m
+		cp obj/onyx-register-apps root/sbin/
+		# Repair the inherited empty dock before SpringBoard owns IconState.
+		{ printf "/redwood/sbin/onyx-register-apps --repair-dock\n"; cat root/etc/rc; } > root/etc/rc.onyx
+		mv root/etc/rc.onyx root/etc/rc
+		cp ../../tools/onyx-image/com.onyx.register-apps.plist root/LaunchDaemons/
+		# Capacity interposer withheld: v52 caused a Preferences regression.
+	fi
+
 	# BLUETOOL_SHIM=1: the job com.apple.BlueTool runs ours (src/bluetool.c), which answers bluetoothd for the kernel's chip
 	if [ -n "${BLUETOOL_SHIM:-}" ] && [ -f root/LaunchDaemons/com.apple.BlueTool.plist ]; then
 		python3 -c 'import plistlib,sys; p=sys.argv[1]; j=plistlib.load(open(p,"rb")); j["ProgramArguments"]=["/redwood/bin/bluetool"]; j.pop("Program",None); j["UserName"]="root"; plistlib.dump(j,open(p,"wb"),fmt=plistlib.FMT_BINARY)' root/LaunchDaemons/com.apple.BlueTool.plist
@@ -964,6 +987,10 @@ if [ -f $IOS/system.manifest ] && [ -f $CACHE/dyld_shared_cache_$ARCH ] &&
 	# means a new system image.
 	if [ "${JOBS_IN_SYSTEM:-$([ "$IOS26" = 1 ] && echo 1)}" = 1 ]; then
 		cp -R root/LaunchDaemons sysroot/System/Library/LaunchDaemons
+		if [ "$IOS26" = 1 ]; then
+			mkdir -p sysroot/usr/share/onyx
+			printf 'onyx-ios26-system-jobs-v1\n' > sysroot/usr/share/onyx/system-jobs-inline
+		fi
 	else
 		ln -s /redwood/LaunchDaemons sysroot/System/Library/LaunchDaemons
 	fi

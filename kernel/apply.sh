@@ -6,5 +6,6 @@ K=$(cd "$(dirname "$0")" && pwd)
 D=${1:?usage: apply.sh DIR}
 git clone --depth 1 --branch xnu-12377.121.6 https://github.com/apple-oss-distributions/xnu.git "$D"
 git -C "$D" apply --whitespace=nowarn "$K/xnu-12377.121.6-dada.patch"
+git -C "$D" apply --whitespace=nowarn "$K/onyx-system-image-attributes.patch"
 echo "dada kernel tree in $D"
 echo "redwood only: tools/mk-focaltech-fw.py <your focaltech_ts_fw_m20.bin> $D/bsd/dev/redwood_focaltech_fw.h"

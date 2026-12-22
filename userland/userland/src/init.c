@@ -14,6 +14,7 @@
  * commands.
  */
 #include "mini.h"
+#include "onyx_system_jobs.h"
 
 #define PATTERN_SIZE    300000
 #define RB_HALT         0x08
@@ -193,6 +194,9 @@ flash_root(const char *dev)
 		return;
 	}
 	check(synthetic_dir("/flash/redwood"), "a synthetic /redwood on it, for this image");
+	if (onyx_system_jobs_inline("/flash"))
+		check(1, "use launch jobs on the system volume");
+	else
 	check(bind_dir(in_image("/LaunchDaemons"), "/flash/System/Library/LaunchDaemons") &&
 	    bind_dir(in_image("/empty"), "/flash/System/Library/NanoLaunchDaemons") &&
 	    bind_dir(in_image("/empty"), "/flash/System/Library/LaunchAngels") &&

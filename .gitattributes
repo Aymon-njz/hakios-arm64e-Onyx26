@@ -1,0 +1,2 @@
+# Unified-diff context must retain the upstream file's whitespace.
+*.patch -whitespace

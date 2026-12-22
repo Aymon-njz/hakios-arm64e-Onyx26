@@ -9,6 +9,7 @@
 #include <libkern/OSAtomic.h>
 #include <libkern/libkern.h>
 #include <miscfs/apfs/apfs.h>
+#include <sys/content_protection.h>
 #include <sys/attr.h>
 #include <sys/dirent.h>
 #include <sys/errno.h>
@@ -384,6 +385,10 @@ apfs_vnop_getattr(struct vnop_getattr_args *ap)
 	VATTR_RETURN(vap, va_filerev, 0);
 	VATTR_RETURN(vap, va_gen, 0);
 	VATTR_RETURN(vap, va_type, vnode_vtype(vp));
+	/* This development volume is plaintext. Never claim encryption support. */
+	if (am->am_vol.fs_flags & APFS_FS_UNENCRYPTED) {
+		VATTR_RETURN(vap, va_dataprotect_class, PROTECTION_CLASS_D);
+	}
 
 	/* the times are nanoseconds since the Unix epoch */
 	if (VATTR_IS_ACTIVE(vap, va_access_time)) {

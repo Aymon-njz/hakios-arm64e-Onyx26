@@ -1,0 +1,171 @@
+diff --git a/boot/opencore/Platform/OpenDuet/OpenDuet.c b/boot/opencore/Platform/OpenDuet/OpenDuet.c
+index d8a4b8c..ec502ab 100644
+--- a/boot/opencore/Platform/OpenDuet/OpenDuet.c
++++ b/boot/opencore/Platform/OpenDuet/OpenDuet.c
+@@ -35,6 +35,8 @@ struct duet_config {
+ 	uint64_t layers[4];             /* MediaTek's display units that know which picture is on the screen (OVL); 0: none */
+ };
+ #define DUET_IN_RAMDISK 1               /* the payload is the boot image's RAM disk (an LK phone): the tree says where it is */
++#define DUET_BRINGUP 2 /* standalone boot without UFS takeover or firmware TRNG calls */
++#define DUET_ONYX_STORAGE 4 /* Onyx installed-system boot with restricted storage writes */
+ extern struct duet_config duet_config;
+ 
+ extern uint8_t _head[], _image_end[];
+@@ -1580,9 +1582,25 @@ static efi_status ufs_read_blocks(efi_block_io *self, uint32_t media_id, uint64_
+ 	return ufs_io(self, media_id, lba, size, buffer, 0);
+ }
+ 
++/* Match the installed Darwin partition exactly before exposing writes. */
++static int onyx_data_partition(const struct ufs_part *part)
++{
++	const uint8_t type[] = { 0xe6, 0xe7, 0x81, 0x1b, 0x0d, 0xf5, 0x9b, 0x41,
++	    0xa7, 0x39, 0x2a, 0xee, 0xf8, 0xda, 0x33, 0x35 };
++	const uint8_t unique[] = { 0, 0, 0, 0, 0, 0, 0, 0,
++	    0, 0, 0, 0, 0, 0, 0, 0 };
++	const char16 name[] = { 'u', 's', 'e', 'r', 'd', 'a', 't', 'a', 0 };
++
++	return unique[0] != 0 && part->unit->lun == 0 && part->media.block_size == 4096 &&
++	    part->start == 3124736ULL && part->media.last_block == 64041978ULL - 3124736ULL &&
++	    bytes_same(part->info + 16, type, sizeof(type)) &&
++	    bytes_same(part->info + 32, unique, sizeof(unique)) &&
++	    bytes_same(part->info + 72, name, sizeof(name));
++}
++
+ static efi_status ufs_write_blocks(efi_block_io *self, uint32_t media_id, uint64_t lba, uint64_t size, void *buffer)
+ {
+-	if (!UFS_WRITES) {
++	if (!UFS_WRITES || (duet_config.flags & DUET_ONYX_STORAGE)) {
+ 		return EFI_WRITE_PROTECTED;
+ 	}
+ 	return ufs_io(self, media_id, lba, size, buffer, 1);
+@@ -1618,6 +1636,11 @@ static efi_status ufs_part_io(efi_block_io *self, uint32_t media_id, uint64_t lb
+ 	if (lba > part->media.last_block || size / bs > part->media.last_block + 1 - lba) {
+ 		return EFI_INVALID_PARAMETER;
+ 	}
++	if (write && (duet_config.flags & DUET_ONYX_STORAGE)) {
++		if (part->media.read_only || lba < 4194304ULL)
++			return EFI_WRITE_PROTECTED;
++		return ufs_io(&part->unit->bio, media_id, part->start + lba, size, buffer, 1);
++	}
+ 	return write ? ufs_write_blocks(&part->unit->bio, part->unit->media.media_id, part->start + lba, size, buffer)
+ 	    : ufs_read_blocks(&part->unit->bio, part->unit->media.media_id, part->start + lba, size, buffer);
+ }
+@@ -1708,6 +1731,8 @@ static void ufs_partitions(struct ufs_unit *unit)
+ 		part->info[2] = 1;                              /* revision 0x00010000 */
+ 		part->info[4] = 2;                              /* GPT */
+ 		memcpy(part->info + 16, e, 128);
++		if (duet_config.flags & DUET_ONYX_STORAGE)
++			part->media.read_only = !onyx_data_partition(part);
+ 		/* the unit's UFS node, a hard drive node (partition number, start, size, its GUID, GPT, GUID signature), the end */
+ 		uint8_t *d = part->path;
+ 		memcpy(d, unit->path, 6);
+@@ -1759,7 +1784,7 @@ static void ufs_scan(int aloud)
+ 		u->lun = lun;
+ 		u->media.media_id = 1;
+ 		u->media.present = 1;
+-		u->media.read_only = !UFS_WRITES;
++		u->media.read_only = !UFS_WRITES || (duet_config.flags & DUET_ONYX_STORAGE);
+ 		u->media.block_size = bs;
+ 		u->media.io_align = 1;
+ 		u->media.last_block = last;
+@@ -1804,6 +1829,8 @@ static void ufs_start(void)
+ 	if (ufs_hc == 0) {
+ 		return;
+ 	}
++	if (duet_config.flags & DUET_ONYX_STORAGE)
++		show_text("Probing Onyx UFS controller", SPLASH_WHITE);
+ 	ufs = (volatile uint32_t *)(uintptr_t)ufs_hc;
+ 	uint32_t answered;
+ 	if (!duet_probe(ufs_hc + UFS_HCE, &answered)) {
+@@ -1844,6 +1871,12 @@ static void ufs_start(void)
+ 		while ((ufs_rd(UFS_UTRLRSR) & 1) && READ_SYSREG(CNTVCT_EL0) - from < ufs_seconds_ticks(1)) {
+ 		}
+ 	}
++	if (ufs_rd(UFS_UTRLRSR) & 1) {
++		say("UFS transfer list did not stop", ufs_hc);
++		return;
++	}
++	if (duet_config.flags & DUET_ONYX_STORAGE)
++		show_text("Scanning Onyx UFS logical units", SPLASH_WHITE);
+ 	ufs_wr(UFS_UTRLBA, (uint32_t)list);
+ 	ufs_wr(UFS_UTRLBAU, (uint32_t)(list >> 32));
+ 	ufs_wr(UFS_UTRLRSR, 1);
+@@ -2261,8 +2294,17 @@ static efi_status con_output_string(efi_simple_text_output *self, const char16 *
+ {
+ 	(void)self;
+ 	while (s && *s) {
+-		putc_(*s < 128 ? (char)*s : '?');
+-		keep_char(*s < 128 ? (char)*s : '?');
++		char ch = *s < 128 ? (char)*s : '?';
++		putc_(ch);
++		if (ch == '\n' && kept_column && (duet_config.flags & DUET_ONYX_STORAGE) && screen_there()) {
++			if (text_y + 2 * text_size() >= middle_bottom()) {
++				splash_fill(&screen, 0, middle_top(), screen.width,
++				    middle_bottom() - middle_top(), 0);
++				text_y = middle_top();
++			}
++			show_text(kept[kept_line], SPLASH_WHITE);
++		}
++		keep_char(ch);
+ 		s++;
+ 	}
+ 	return EFI_SUCCESS;
+@@ -2808,8 +2850,24 @@ static uint64_t load_pe(const uint8_t *file, uint32_t size)
+ 			fail("loader.efi: its relocations are outside the image", reloc_rva);
+ 		}
+ 	}
++	uint64_t pages = ((uint64_t)image_size + PAGE - 1) / PAGE;
+ 	uint64_t at;
+-	if (bs_allocate_pages(AllocateAnyPages, EfiLoaderCode, (image_size + PAGE - 1) / PAGE, &at) != EFI_SUCCESS) {
++	efi_status allocated;
++	if (duet_config.flags & DUET_ONYX_STORAGE) {
++		/* The installed loader keeps its firmware handoff and I/O areas
++		 * inside its image. Preserve the known low-memory placement. */
++		at = image_base;
++		allocated = at <= 0x100000000ULL - pages * PAGE
++		    ? bs_allocate_pages(AllocateAddress, EfiLoaderCode, pages, &at) : EFI_NOT_FOUND;
++		if (allocated != EFI_SUCCESS) {
++			at = 0xffffffffULL;
++			allocated = bs_allocate_pages(AllocateMaxAddress, EfiLoaderCode, pages, &at);
++		}
++		show_value("Onyx XNU loader address", at);
++	} else {
++		allocated = bs_allocate_pages(AllocateAnyPages, EfiLoaderCode, pages, &at);
++	}
++	if (allocated != EFI_SUCCESS) {
+ 		fail("loader.efi: no room for it", image_size);
+ 	}
+ 	uint8_t *mem = (uint8_t *)(uintptr_t)at;
+@@ -3049,10 +3107,30 @@ void duet_main(const uint8_t *dtb, uint8_t *base)
+ 		say("payload at", c->payload_base);
+ 	}
+ 	step();                                 /* 5: the payload in its place */
+-	random_find();
++	if (c->flags & (DUET_BRINGUP | DUET_ONYX_STORAGE)) {
++		show_text("Payload placed. Building EFI tables.", SPLASH_WHITE);
++		/* Keep CPU entropy when available. Firmware calls can block before
++		 * the loader can report an error. Never substitute weak entropy. */
++		if (READ_SYSREG(ID_AA64ISAR0_EL1) >> 60)
++			random_from = RANDOM_CPU;
++	} else {
++		random_find();
++	}
+ 	say("random numbers (0 none, 1 the processor's, 2 the firmware's)", random_from);
+ 	tables_build(dtb);
+-	ufs_start();
++	if (c->flags & DUET_BRINGUP)
++		show_text("EFI tables ready. Starting loader and USB.", SPLASH_WHITE);
++	else {
++		ufs_start();
++		if (c->flags & DUET_ONYX_STORAGE) {
++			int found = 0;
++			for (unsigned i = 0; i < ufs_part_count; i++)
++				found |= onyx_data_partition(&ufs_parts[i]);
++			if (!found || ufs_dead)
++				fail("Installed Onyx userdata partition unavailable", ufs_part_count);
++			show_text("Onyx storage ready. Starting XNU loader.", SPLASH_WHITE);
++		}
++	}
+ 	step();                                 /* 6: the UEFI's tables, the storage */
+ 	if (payload) {
+ 		uint32_t cmdline_size = 0;

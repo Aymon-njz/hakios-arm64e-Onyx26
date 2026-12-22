@@ -10,11 +10,24 @@ G=$(cd "$(dirname "$0")" && pwd)
 U=$G/src/unixnu; NM=$G/src/nativemetal; NA=$G/src/nativeadreno; MESA=$G/src/mesa; DAL=$G/src/data-a-live
 OUT=$G/out/plugin; B=$G/build/plugin
 mkdir -p "$OUT" "$B/gen"
-SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+if [ -n "${IOS_SDK_PATH:-}" ]; then
+ SDK=$IOS_SDK_PATH
+elif [ -f "$G/../../onyx-ios-sdks/iPhoneOS26.0.sdk/SDKSettings.plist" ]; then
+ SDK=$(cd "$G/../../onyx-ios-sdks/iPhoneOS26.0.sdk" && pwd)
+else
+ SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+fi
+[ -f "$SDK/SDKSettings.plist" ] || { echo "Invalid iPhoneOS SDK: $SDK" >&2; exit 1; }
 BASE=(-target arm64e-apple-ios26.0 -isysroot "$SDK" -O2 -g -fstack-protector-strong)
+# This checkout targets Onyx. The original Dada entry remains an explicit
+# build option for comparison, never a fallback on a running Onyx phone.
+BASE+=(-DNATIVE_METAL_ONYX="${NATIVE_METAL_ONYX:-1}")
 BRIDGE=$G/out/bridge/ios/libnative_metal_bridge.a
 TURNIP=$G/out/turnip/libvulkan_freedreno.dylib
 for f in "$BRIDGE" "$TURNIP"; do [ -f "$f" ] || { echo "missing $f"; exit 1; }; done
+cmp -s "$NM/OnyxTurnipWire.h" "$MESA/src/freedreno/vulkan/OnyxTurnipWire.h" || {
+ echo "Onyx surface wire headers differ between Metal and Turnip" >&2; exit 1;
+}
 
 {
 	echo '// Generated from NativeMetal/shaders by build_plugin.sh; do not edit.'
@@ -51,11 +64,16 @@ echo "*" > "$OUT/NativeAdrenoMetal.clients"   # beside the bundle (requestedPath
 codesign -s - -f --identifier com.apple.RedwoodMetal "$BUNDLE/RedwoodMetal"
 codesign -s - -f "$BUNDLE/libvulkan_freedreno.dylib"
 
+# Diagnostic Metal-source compilation needs Apple's separate Metal toolchain;
+# it is not required to link the plugin itself.
+if [ "${BUILD_DIAGNOSTICS:-1}" = 1 ]; then
 xcrun -sdk iphoneos metal -mios-version-min=16.0 -c "$DAL/tools/metal/mtltest.metal" -o "$B/mtltest.air"
 xcrun -sdk iphoneos metallib "$B/mtltest.air" -o "$B/mtltest.metallib"
 (cd "$B" && xxd -i mtltest.metallib > gen/mtltest_metallib.h)
 xcrun clang "${BASE[@]}" -fobjc-arc -Wall -I "$B/gen" "$DAL/tools/metal/mtltest.m" \
 	-framework Foundation -framework Metal -framework IOSurface -o "$OUT/mtltest"
 codesign -s - -f "$OUT/mtltest"
+fi
 otool -L "$BUNDLE/RedwoodMetal" | head -12
-ls -l "$BUNDLE" "$OUT/mtltest"
+ls -l "$BUNDLE"
+if [ "${BUILD_DIAGNOSTICS:-1}" = 1 ]; then ls -l "$OUT/mtltest"; fi

@@ -1,0 +1,17 @@
+--- a/tools/apfs/mkapfs.py
++++ b/tools/apfs/mkapfs.py
+@@ -896,7 +896,13 @@
+                                 left -= len(chunk)
+                     else:
+                         v.spool.seek(where)
+-                        f.write(v.spool.read(size))
++                        left = size
++                        while left:
++                            piece = v.spool.read(min(left, 4 << 20))
++                            if not piece:
++                                raise RuntimeError('short APFS source stream')
++                            f.write(piece)
++                            left -= len(piece)
+         return free_total
+ 
+ 

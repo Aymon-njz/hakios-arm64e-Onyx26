@@ -11,6 +11,13 @@ WHAT=${1:-host}
 M2V=$G/src/metal2vulkan; NM=$G/src/nativemetal; B=$G/build/bridge; OUT=$G/out/bridge/$WHAT
 export PATH=/opt/homebrew/opt/rustup/bin:$PATH
 mkdir -p "$B" "$OUT"
+if [ -n "${IOS_SDK_PATH:-}" ]; then
+ SDK=$IOS_SDK_PATH
+elif [ -f "$G/../../onyx-ios-sdks/iPhoneOS26.0.sdk/SDKSettings.plist" ]; then
+ SDK=$(cd "$G/../../onyx-ios-sdks/iPhoneOS26.0.sdk" && pwd)
+else
+ SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+fi
 LLVM_AS=/opt/homebrew/opt/llvm/bin/llvm-as
 "$LLVM_AS" -o "$B/runtime_examples.air" "$M2V/crates/metal2vulkan-validation/fixtures/public/examples/runtime_examples.ll"
 "$LLVM_AS" -o "$B/function_constant.air" "$M2V/crates/metal2vulkan-validation/fixtures/public/kernel_function_constant_gate_fold.ll"
@@ -50,8 +57,8 @@ ios)
 	# rejects. rustc honours -Zpointer-authentication only for the pauthtest ABI, so rust/arm64e-apple-ios-pauth.json is the
 	# built-in arm64e-apple-ios spec with that ABI (Mach-O output unchanged, cpu subtype arm64e).
 	T=$G/rust/arm64e-apple-ios-pauth.json
-	PAUTHTEST_SYSROOT="$(xcrun --sdk iphoneos --show-sdk-path)" CC_arm64e_apple_ios_pauth="$(xcrun --sdk iphoneos --find clang)" \
-	CFLAGS_arm64e_apple_ios_pauth="-target arm64e-apple-ios26.0 -isysroot $(xcrun --sdk iphoneos --show-sdk-path)" \
+	PAUTHTEST_SYSROOT="$SDK" CC_arm64e_apple_ios_pauth="$(xcrun --find clang)" \
+	CFLAGS_arm64e_apple_ios_pauth="-target arm64e-apple-ios26.0 -isysroot $SDK" \
 	RUSTFLAGS="-Zpointer-authentication=+calls,+return-addresses,+auth-traps,+intrinsics" \
 	cargo +nightly build --release --manifest-path "$B/Cargo.toml" --target "$T" -Zjson-target-spec -Zbuild-std=std,panic_unwind \
 		--target-dir "$G/build/m2v-target"
