@@ -1,16 +1,25 @@
-# Restore the Onyx project after deleting the build machine
+# Rebuild and recover iOS 26 on Onyx
 
-The source branch is only one part of the backup. Keep a separate recoverable copy of the following inputs before removing the workspace.
+## Public contributor setup
 
-| Input | What to retain |
-| --- | --- |
-| Phone-tested boot | The exact `onyx26-v577-brightness-boot-repair.img` and its SHA-256 manifest. It contains the matching Mu-Silicium envelope, EFI loader, kernel and bootstrap ramdisk. |
-| Installed iOS system | The matching iOS 26 restore inputs, the built or repacked system volume, and any applied filesystem repairs. A fresh IPSW alone does not include the Onyx system adjustments. |
-| Persistent storage | The Onyx partition layout and a private backup of the installed Darwin data volume if its current contents matter. The public loader intentionally has a placeholder for the installation-specific GPT identity. |
-| Stock Onyx inputs | The board's stock firmware and device tree, and the stock recovery/boot image needed to return to recovery. Use the recorded GPU hashes and the CSOT firmware hash in the generator. |
-| Build dependencies | The pinned XNU, Mu-Silicium and GPU source revisions, the matching SDK and KDK, XNU dependency outputs, and the IIG inputs used by the build. Preserve the local toolchain and dependency bundle if an exact rebuild is required. |
+The drivers, loader, GPU patches and system-image tools are available directly from GitHub.
 
-The sources here do not constitute a verified clean-machine reinstall. In particular, the v577 image cannot be reconstructed byte for byte from this later source snapshot, and the experimental OpenDuet image is not a replacement for that baseline. Keep proprietary firmware and Apple system images, partition identifiers, and personal data in a private backup.
+```sh
+git clone --branch onyx26-working-port https://github.com/Aymon-njz/hakios-arm64e-Onyx26.git
+cd hakios-arm64e-Onyx26
+```
+
+1. Follow the [Onyx build notes](README.md) for the pinned XNU, Mu-Silicium and GPU revisions and their patches.
+2. Obtain the iPhoneOS 26 SDK through Xcode, the matching XNU build dependencies and Kernel Debug Kit from Apple, and the matching iOS restore inputs. Extract the raw iOS device tree locally for the loader build.
+3. Obtain the Onyx firmware from a matching stock package or your own device. Check the GPU files against the [firmware hashes](gpu-firmware-hashes.json) and generate the [CSOT touch header](prepare-csot-firmware.py).
+4. Rebuild the iOS system volume using the [system-image tools](../tools/onyx-image/README.md). Use the loader build and repack instructions in the Onyx build notes to assemble the boot image against your local Mu-Silicium baseline. A storage-backed install needs its own verified partition layout and partition identity.
+5. Keep your own stock boot and recovery images available before testing.
+
+The public snapshot was exported after v577. It includes later brightness and charging work and cannot reproduce the tested binary byte for byte. A clean-machine reinstall from public sources and separately obtained inputs remains unverified.
+
+## Original-machine recovery
+
+The v577 recovery release is a separate backup of the exact tested image and the original machine's inputs. The public contributor setup above does not use that archive.
 
 ## Download the encrypted backup
 

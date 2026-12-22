@@ -26,4 +26,4 @@ Apple system files, the extracted device tree, Qualcomm and panel firmware, priv
 
 The [GPU source snapshots](gpu/) include the active local changes against Mesa `85fda3b36405bcaea8bffc64aa4f2651dc90770d`, metal2vulkan `720ef1ce9ae2a2068999a8675717418b9416283e`, and NativeMetal `c6d29caad6d880cc8204ebe3bc34d77479a3255d`. Apply each snapshot to its pinned checkout as a unit. It includes changes already present in the older GPU patch series.
 
-See [recovery inputs](RECOVERY.md) before deleting the original build workspace.
+See the [public contributor setup and original-machine recovery guide](RECOVERY.md).
