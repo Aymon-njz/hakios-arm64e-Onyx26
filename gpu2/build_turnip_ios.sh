@@ -9,9 +9,16 @@ G=$(cd "$(dirname "$0")" && pwd)
 MESA=$G/src/mesa; ABI=$G/src/nativeadreno; OUT=$G/out/turnip; B=$G/build/turnip-ios
 export PATH=$G/venv/bin:/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH
 mkdir -p "$OUT" "$B"
-SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-CC=$(xcrun --sdk iphoneos --find clang); CXX=$(xcrun --sdk iphoneos --find clang++)
-AR=$(xcrun --sdk iphoneos --find ar); STRIP=$(xcrun --sdk iphoneos --find strip)
+if [ -n "${IOS_SDK_PATH:-}" ]; then
+ SDK=$IOS_SDK_PATH
+elif [ -f "$G/../../onyx-ios-sdks/iPhoneOS26.0.sdk/SDKSettings.plist" ]; then
+ SDK=$(cd "$G/../../onyx-ios-sdks/iPhoneOS26.0.sdk" && pwd)
+else
+ SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+fi
+[ -f "$SDK/SDKSettings.plist" ] || { echo "Invalid iPhoneOS SDK: $SDK" >&2; exit 1; }
+CC=$(xcrun --find clang); CXX=$(xcrun --find clang++)
+AR=$(xcrun --find ar); STRIP=$(xcrun --find strip)
 FLAGS="['-target', 'arm64e-apple-ios26.0', '-isysroot', '$SDK', '-fstack-protector-strong']"
 cat > "$B/ios.cross" <<EOF
 [binaries]
@@ -48,17 +55,23 @@ if [ ! -f "$B/tu/build.ninja" ]; then
 fi
 # The disk cache's identity of this Turnip: its sources (commit and local changes), not the library's mtime, which every image's copy
 # changes (Mesa's default on Darwin): the pipeline pack an earlier boot exported then still matches (tools/m2vpack.py)
-BUILD_ID=$( (cd "$MESA" && git rev-parse HEAD && git diff) | shasum -a 256 | cut -c1-40)
+BUILD_ID=$( (cd "$MESA" && git rev-parse HEAD && git diff &&
+ shasum -a 256 src/freedreno/vulkan/tu_knl_darwin.cc src/freedreno/vulkan/tu_knl_darwin_redwood.h \
+ src/freedreno/vulkan/tu_builtin_cache.cc src/freedreno/vulkan/tu_builtin_cache.h \
+ src/freedreno/vulkan/tu_onyx_transfer_policy.h src/freedreno/vulkan/tu_onyx_surface.h \
+ src/freedreno/vulkan/OnyxTurnipWire.h) | shasum -a 256 | cut -c1-40)
 if ! grep -q "TU_BUILD_ID_OVERRIDE=\"$BUILD_ID\"" "$B/tu/build.ninja" 2>/dev/null; then
 	meson configure "$B/tu" -Dtu-build-id="$BUILD_ID" >/dev/null
 fi
 echo "turnip build id $BUILD_ID"
-ninja -C "$B/tu" src/freedreno/vulkan/libvulkan_freedreno.dylib
+ninja -C "$B/tu" -j "${JOBS:-3}" src/freedreno/vulkan/libvulkan_freedreno.dylib
 LIB=$OUT/libvulkan_freedreno.dylib
 cp "$B/tu/src/freedreno/vulkan/libvulkan_freedreno.dylib" "$LIB"
 install_name_tool -id /usr/lib/libvulkan_freedreno.dylib "$LIB"
 "$STRIP" -x "$LIB"
 nm -gU "$LIB" | grep -q ' T _vk_icdGetInstanceProcAddr' || { echo "no vk_icdGetInstanceProcAddr"; exit 1; }
+codesign -s - -f "$LIB"
+if [ "${BUILD_DIAGNOSTICS:-1}" = 1 ]; then
 VK=$G/src/data-a-live/tools/vktest
 glslangValidator -V --target-env vulkan1.1 --vn fill_spv -o "$B/fill_spv.h" "$VK/fill.comp"
 glslangValidator -V --target-env vulkan1.1 --vn tri_vert_spv -o "$B/tri_vert_spv.h" "$VK/tri.vert"
@@ -79,3 +92,5 @@ codesign -s - -f "$LIB" "$OUT/vktest"
 lipo -info "$LIB" "$OUT/vktest"
 otool -L "$LIB" | head -8
 ls -l "$LIB" "$OUT/vktest"
+
+fi

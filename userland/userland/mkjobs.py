@@ -228,7 +228,11 @@ DENY = ('watchdog', 'CommCenter', 'wifi', 'WiFi', 'bluetooth', 'BTServer', 'loca
 # (baseband, Bluetooth, NFC, biometrics, the Secure Enclave, cameras, Wi-Fi until there is a driver,
 # firmware updates, restore and erase, the system watchdog); the 16.5 list's crash-loopers are let through
 # -- leaving com.apple.dmd out had appprotectiond and ScreenTimeAgent look it up 3000 times a minute each.
-if os.path.basename(os.environ.get('IOS', '').rstrip('/')).startswith('ios26'):
+_legacy_ios_major = 26 if os.path.basename(os.environ.get('IOS', '').rstrip('/')).startswith('ios26') else 16
+IOS_MAJOR = int(os.environ.get('IOS_MAJOR', _legacy_ios_major))
+if IOS_MAJOR not in (16, 26):
+    raise SystemExit('mkjobs.py: supported IOS_MAJOR values are 16 and 26')
+if IOS_MAJOR == 26:
     # (dada, 27 October: bluetoothd let through -- with it denied, audiomxd looked up com.apple.bluetooth.xpc and
     # com.apple.BTAudioHALPlugin.xpc some 16000 times a second, all session long, and the home screen crawled;
     # syncdefaultsd and osanalyticshelper out again: 32 and 39 crashes in four minutes)

@@ -1,4 +1,4 @@
-# hakios-arm64e-dada: iOS 26 on the Poco F7 / Turbo 4 pro
+# Onyx iOS 26 adaptation: POCO F7 / Redmi Turbo 4 Pro
 
 English | [简体中文](README.zh-CN.md)
 
@@ -15,9 +15,9 @@ arm64e, iOS 26 and onyx support added.
 
 | Part | Status |
 | --- | --- |
-| CPU | arm64e runs natively on the Oryon cores: all 8 cores up (prime cores included), hardware PAC, clocked to 3.52 GHz over SCMI, no instruction translation |
+| CPU | The current verified SM8735 Onyx boot uses one core. Donor Oryon/full-SMP/DVFS claims do not establish support on this target |
 | Boot | EFI loader, started from Mu-Silicium UEFI; the iOS image lives in system storage |
-| System | iOS 26 reaches the home screen; touch works; flash storage read and written on demand |
+| System | iOS 26 reaches the home screen; touch is partial, system-app registration and resprings remain under investigation; a 64 GiB writable data volume is mounted on flash |
 | GPU | Adreno 825 not powered up. Metal should soon go through metal2vulkan (Metal → Vulkan), then Turnip, then our kernel driver, and runs on the Adreno |
 | Liquid Glass | Core shaders dont translate correctly issues still need debugging |
 | Audio | Speaker playback path (ADSP, AudioReach, CS35L43 amplifiers) ; system sounds and microphones are in progress |
@@ -54,3 +54,9 @@ This repository contains no binaries or firmware from Apple, Qualcomm, Xiaomi or
 The drivers are written from Linux's public descriptions. See NOTICE.md for details.
 
 Apple, iOS and Metal are trademarks of Apple Inc. This project is not affiliated with Apple, Qualcomm or Xiaomi.
+
+## Onyx system-image repair
+
+See [the image audit and rebuild procedure](tools/onyx-image/README.md). This fork still contains Dada-specific hardware code; its presence does not establish Onyx hardware support. Do not enable Dada GPU/clock/touch settings on SM8735.
+
+The Onyx iOS 26 source drop and build notes are in [onyx26](onyx26/README.md).

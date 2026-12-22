@@ -6,7 +6,7 @@
   License 2.0, and is distributed under the same licence (`LICENSES/APSL-2.0.txt`).
 - `base/` and `userland/` are HakiOS (hakios-xnu-kernel; the user space has since moved into it) with our changes; they keep
   HakiOS's licence (`base/LICENSE`, APSL 2.0).
-- `tools/` of this repository and the documentation written for it: MIT (`LICENSES/MIT.txt`).
+- `tools/` of this repository and the documentation written for it: MIT (`LICENSES/MIT.txt`). The new `onyx_system_jobs.h` image contract and `onyx_register_apps.m` native registration utility also use MIT; existing upstream files retain their original licences.
 
 ## Files inside the kernel patch that keep their own licence
 
@@ -47,3 +47,7 @@ Firmware and binaries of others are never part of it (`tools/export-from-work.sh
 `tools/check-publishable.sh` looks for them): Apple's iOS files and shaders, Qualcomm/Xiaomi firmware (ADSP, GPU,
 Wi-Fi, Bluetooth, touch), device trees, prebuilt UEFI drivers, and the touch firmware header
 `redwood_focaltech_fw.h` (make it from your own phone with `tools/mk-focaltech-fw.py`).
+
+## Onyx iOS 26 source snapshot
+
+The XNU patch under `onyx26/kernel/` extends the preceding XNU port. Imported HFS, libdeflate, APFS, Mesa, Qualcomm, and UniXNU material keeps its per-file notices and upstream licence terms. The loader and Mu-Silicium sources retain their upstream notices. The separate OpenDuet patch follows the licence of [xnu-uefi](https://github.com/oosexgang/xnu-uefi).

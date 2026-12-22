@@ -1,0 +1,18 @@
+{
+  "gen80600_gmu.bin": {
+    "bytes": 88964,
+    "sha256": "75b3282a40e5411a1c154f698b923a916d1a6c8336d0ada677feabb15155a80e"
+  },
+  "gen80000_sqe.fw": {
+    "bytes": 111476,
+    "sha256": "30ee3301534f95799d4afaf73864f3c369baa5a5dea8481e7f0cb8cc941f396c"
+  },
+  "gen80000_aqe.fw": {
+    "bytes": 25044,
+    "sha256": "67562ad5baae3a133c92a6e48a9d1b1a9a867fe2f85b49324e244e963f3b89c5"
+  },
+  "gen80000_zap.mbn": {
+    "bytes": 12088,
+    "sha256": "c0d51e7248e4a88ee2f92c464425aedcd726a753286f67a497191593e9d8391a"
+  }
+}
